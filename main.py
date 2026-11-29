@@ -676,10 +676,6 @@ class ProductCard(QDialog):
         if not conn: return
         try:
             cursor = conn.cursor()
-            cursor.execute("SELECT 1 FROM order_items WHERE product_id = %s LIMIT 1", (self.product_id,))
-            if cursor.fetchone():
-                QMessageBox.critical(self, "Ошибка", "Товар нельзя удалить: он есть в заказах")
-                return
             cursor.execute("DELETE FROM stock_items WHERE product_id = %s", (self.product_id,))
             cursor.execute("DELETE FROM products WHERE product_id = %s", (self.product_id,))
             conn.commit()
@@ -687,6 +683,9 @@ class ProductCard(QDialog):
             if self.parent():
                 self.parent().load_products()
             self.accept()
+        except psycopg.errors.ForeignKeyViolation:
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", "Товар нельзя удалить: он есть в заказах")
         except Exception as e:
             conn.rollback()
             QMessageBox.critical(self, "Ошибка", f"Ошибка: {e}")
@@ -939,7 +938,7 @@ class MainWindow(QMainWindow):
         self.orders_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.orders_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.orders_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.orders_table.cellClicked.connect(self.on_order_click)
+        self.orders_table.cellDoubleClicked.connect(self.on_order_click)
         orders_layout.addWidget(self.orders_table)
         
         self.edit_order_btn = QPushButton("Редактировать заказ")
@@ -1040,12 +1039,15 @@ class MainWindow(QMainWindow):
             if not conn: return
             try:
                 cursor = conn.cursor()
-                cursor.execute("DELETE FROM order_items WHERE order_id = %s", (order_id,))
+            #    cursor.execute("DELETE FROM order_items WHERE order_id = %s", (order_id,))
                 cursor.execute("DELETE FROM orders WHERE order_id = %s", (order_id,))
                 conn.commit()
                 cursor.close()
                 QMessageBox.information(self, "Успех", "Заказ удалён")
                 self.load_orders()
+            except psycopg.errors.ForeignKeyViolation:
+                conn.rollback()
+                QMessageBox.critical(self, "Ошибка", "Заказ нельзя удалить: в нём есть позиции")
             except Exception as e:
                 conn.rollback()
                 QMessageBox.critical(self, "Ошибка", f"Ошибка: {e}")
