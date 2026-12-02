@@ -47,7 +47,7 @@ class LoginWindow(QDialog):
         login = self.login_input.text().strip()
         
         if not login:
-            QMessageBox.critical(self, "Ошибка", "Введите логин (пробелы не считаются)")
+            QMessageBox.critical(self, "Ошибка", "Введите логин")
             return
 
         if len(login) < 3:
