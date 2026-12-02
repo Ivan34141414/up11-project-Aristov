@@ -87,11 +87,14 @@ def create_card(product, db, main_window):
     price_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
     if discount_percent > 0:
-        old_price_label = QLabel(f"<s>{base_price} ₽</s>")
+        old_price_label = QLabel(f"<s>{base_price:.2f} ₽</s>")
         old_price_label.setStyleSheet("color: red; font-size: 14px;")
         price_layout.addWidget(old_price_label)
+        price_text = f"от {new_price:.2f} ₽"
+    else:
+        price_text = f"от {base_price:.2f} ₽"
 
-    new_price_label = QLabel(f"{new_price} ₽")
+    new_price_label = QLabel(price_text)
     if discount_percent > 15:
         new_price_label.setStyleSheet("font-size: 18px; color: #2E8B57; font-weight: bold;")
     else:
@@ -106,20 +109,19 @@ def create_card(product, db, main_window):
     order_btn = QPushButton("Подробнее")
     if total_quantity == 0:
         order_btn.setEnabled(False)
-        order_btn.setText("Нет в наличии")
+        order_btn.setText("Недоступно для заказа")
         order_btn.setStyleSheet("background-color: #cccccc; color: gray; padding: 5px; border-radius: 5px;")
     else:
-        order_btn.setStyleSheet("background-color: #70B2AF; color: white; padding: 5px; border-radius: 5px; font-weight: bold;")
+        order_btn.setStyleSheet("background-color: #70B2AF; color: black; padding: 5px; border-radius: 5px; font-weight: bold;")
         order_btn.clicked.connect(lambda checked=False, pid=product_id: main_window.open_product_card(pid))
 
     price_layout.addWidget(order_btn)
     card_layout.addLayout(price_layout)
     card.setLayout(card_layout)
 
-    if total_quantity == 0:
-        bg_color = "#ADD8E6"
-    elif total_quantity <= 3:
-        bg_color = "#FF8080"
+    # Стиль: <= 3 подсвечивается #ff8080 (включая 0)
+    if total_quantity <= 3:
+        bg_color = "#ff8080"
     else:
         bg_color = "#D2F6E7"
 
@@ -221,7 +223,7 @@ class AddOrderDialog(QDialog):
             cursor.execute(query, (f"%{search}%",))
             self.product_combo.clear()
             for row in cursor.fetchall():
-                self.product_combo.addItem(f"{row[1]} ({row[2]} руб.)", (row[0], float(row[2])))
+                self.product_combo.addItem(f"{row[1]} ({row[2]:.2f} руб.)", (row[0], float(row[2])))
             cursor.close()
         except Exception as e:
             print(f"Ошибка поиска: {e}")
@@ -447,8 +449,8 @@ class EditOrderDialog(QDialog):
                 name_item.setData(Qt.ItemDataRole.UserRole, item[0])
                 self.items_table.setItem(row, 0, name_item)
                 self.items_table.setItem(row, 1, QTableWidgetItem(str(item[2])))
-                self.items_table.setItem(row, 2, QTableWidgetItem(str(item[3])))
-                self.items_table.setItem(row, 3, QTableWidgetItem(str(item[4])))
+                self.items_table.setItem(row, 2, QTableWidgetItem(f"{item[3]:.2f}"))
+                self.items_table.setItem(row, 3, QTableWidgetItem(f"{item[4]:.2f}"))
             cursor.close()
             self.load_total()
         except Exception as e:
@@ -463,7 +465,7 @@ class EditOrderDialog(QDialog):
             cursor = conn.cursor()
             cursor.execute("SELECT COALESCE(SUM(quantity * price), 0) FROM order_items WHERE order_id = %s", (self.order_id,))
             total = cursor.fetchone()[0]
-            self.total_label.setText(f"Итого: {total} ₽")
+            self.total_label.setText(f"Итого: {total:.2f} ₽")
             cursor.close()
         except Exception as e:
             print(f"Ошибка подсчета суммы: {e}")
@@ -517,6 +519,17 @@ class EditOrderDialog(QDialog):
         if not conn: return
         try:
             cursor = conn.cursor()
+            
+            # ВОЗВРАТ ОСТАТКА НА СКЛАД ПЕРЕД УДАЛЕНИЕМ
+            cursor.execute("SELECT product_id, variant_id, quantity FROM order_items WHERE order_item_id = %s", (order_item_id,))
+            item_data = cursor.fetchone()
+            if item_data:
+                p_id, v_id, qty = item_data
+                cursor.execute(
+                    "UPDATE stock_items SET quantity = quantity + %s WHERE product_id = %s AND variant_id = %s",
+                    (qty, p_id, v_id)
+                )
+
             cursor.execute("DELETE FROM order_items WHERE order_item_id = %s", (order_item_id,))
             conn.commit()
             cursor.close()
@@ -559,7 +572,7 @@ class ProductCard(QDialog):
         self.load_img_btn = QPushButton("Загрузить изображение")
         self.load_img_btn.clicked.connect(self.load_image)
         self.delete_button = QPushButton("Удалить товар")
-        self.delete_button.setStyleSheet("background-color: #ff8080; color: white; font-weight: bold; padding: 8px; border-radius: 5px;")
+        self.delete_button.setStyleSheet("background-color: #ff8080; color: black; font-weight: bold; padding: 8px; border-radius: 5px;")
         self.delete_button.clicked.connect(self.delete_product)
 
         if self.parent() and getattr(self.parent(), 'role_id', None) != 1:
@@ -604,7 +617,7 @@ class ProductCard(QDialog):
         name, price, description, image_path, total_quantity = product
         self.product = {"name": name, "price": price}
         self.name_label.setText(name)
-        self.price_label.setText(f"{price} ₽")
+        self.price_label.setText(f"{price:.2f} ₽")
         self.description_label.setText(description or "")
 
         if image_path:
@@ -626,7 +639,7 @@ class ProductCard(QDialog):
         self.size_combo.clear()
         variants = cursor.fetchall()
         for variant_id, value, quantity in variants:
-            self.size_combo.addItem(f"{value} (В наличии: {quantity})", (variant_id, quantity))
+            self.size_combo.addItem(f"{value} (В наличии: {quantity} шт.)", (variant_id, quantity))
 
         cursor.close()
         self.db.release_connection(conn)
@@ -762,8 +775,8 @@ class OrderDetailsDialog(QDialog):
             for row, item in enumerate(items):
                 self.details_table.setItem(row, 0, QTableWidgetItem(item[0]))
                 self.details_table.setItem(row, 1, QTableWidgetItem(str(item[1])))
-                self.details_table.setItem(row, 2, QTableWidgetItem(str(item[2])))
-                self.details_table.setItem(row, 3, QTableWidgetItem(str(item[3])))
+                self.details_table.setItem(row, 2, QTableWidgetItem(f"{item[2]:.2f}"))
+                self.details_table.setItem(row, 3, QTableWidgetItem(f"{item[3]:.2f}"))
             cursor.close()
         except Exception as e:
             print(f"Ошибка загрузки состава: {e}")
@@ -779,7 +792,7 @@ class OrderDetailsDialog(QDialog):
             query = "SELECT COALESCE(SUM(quantity * price), 0) AS total FROM order_items WHERE order_id = %s"
             cursor.execute(query, (order_id,))
             total = cursor.fetchone()[0]
-            self.total_label.setText(f"Итого: {total} ₽")
+            self.total_label.setText(f"Итого: {total:.2f} ₽")
             cursor.close()
         except Exception as e:
             print(f"Ошибка подсчета суммы: {e}")
@@ -859,7 +872,7 @@ class MainWindow(QMainWindow):
         header_layout.addWidget(logo)
         header_layout.addStretch()
         self.back_button = QPushButton("Назад")
-        self.back_button.setStyleSheet("background-color: #70B2AF; color: white; padding: 5px; border-radius: 5px; font-weight: bold;")
+        self.back_button.setStyleSheet("background-color: #70B2AF; color: black; padding: 5px; border-radius: 5px; font-weight: bold;")
         self.back_button.clicked.connect(self.go_back)
         header_layout.addWidget(self.back_button)
         role_name = "Гость"
@@ -877,13 +890,14 @@ class MainWindow(QMainWindow):
 
         button_layout = QHBoxLayout()
         self.order_button = QPushButton("Корзина")
-        self.manager_button = QPushButton("Заказы (менеджер)")
+        self.manager_button = QPushButton("Заказы")
         self.admin_button = QPushButton("Админ-панель")
         self.add_order_button = QPushButton("Добавить заказ")
         self.test_val_button = QPushButton("Тест валидации")
-        self.test_val_button.setStyleSheet("background-color: #FF8C00; color: white; padding: 5px; border-radius: 5px;")
+        self.test_val_button.setStyleSheet("background-color: #FF8C00; color: black; padding: 5px; border-radius: 5px;")
+        self.test_val_button.hide()
         self.test_val_button.clicked.connect(self.open_validation_test)
-        button_style = "background-color: #70B2AF; color: white; font-family: Calibri; padding: 8px; border-radius: 5px; font-weight: bold;"
+        button_style = "background-color: #70B2AF; color: black; font-family: Calibri; padding: 8px; border-radius: 5px; font-weight: bold;"
         self.order_button.setStyleSheet(button_style)
         self.manager_button.setStyleSheet(button_style)
         self.admin_button.setStyleSheet(button_style)
@@ -942,12 +956,12 @@ class MainWindow(QMainWindow):
         orders_layout.addWidget(self.orders_table)
         
         self.edit_order_btn = QPushButton("Редактировать заказ")
-        self.edit_order_btn.setStyleSheet("background-color: #70B2AF; color: white; padding: 10px; border-radius: 5px; font-weight: bold;")
+        self.edit_order_btn.setStyleSheet("background-color: #70B2AF; color: black; padding: 10px; border-radius: 5px; font-weight: bold;")
         self.edit_order_btn.clicked.connect(self.open_edit_order_dialog)
         orders_layout.addWidget(self.edit_order_btn)
 
         self.delete_order_btn = QPushButton("Удалить заказ")
-        self.delete_order_btn.setStyleSheet("background-color: #ff8080; color: white; padding: 10px; border-radius: 5px; font-weight: bold;")
+        self.delete_order_btn.setStyleSheet("background-color: #ff8080; color: black; padding: 10px; border-radius: 5px; font-weight: bold;")
         self.delete_order_btn.clicked.connect(self.delete_order)
         orders_layout.addWidget(self.delete_order_btn)
 
@@ -969,7 +983,7 @@ class MainWindow(QMainWindow):
         self.qty_change_spin.setMaximum(999)
         qty_layout.addWidget(self.qty_change_spin)
         self.change_qty_btn = QPushButton("Изменить количество")
-        self.change_qty_btn.setStyleSheet("background-color: #70B2AF; color: white; padding: 10px; border-radius: 5px; font-weight: bold;")
+        self.change_qty_btn.setStyleSheet("background-color: #70B2AF; color: black; padding: 10px; border-radius: 5px; font-weight: bold;")
         self.change_qty_btn.clicked.connect(self.change_quantity)
         qty_layout.addWidget(self.change_qty_btn)
         orders_layout.addLayout(qty_layout)
@@ -1039,12 +1053,22 @@ class MainWindow(QMainWindow):
             if not conn: return
             try:
                 cursor = conn.cursor()
+                
+                # ВОЗВРАТ ОСТАТКОВ НА СКЛАД ПЕРЕД УДАЛЕНИЕМ ЗАКАЗА
+                cursor.execute("""
+                    UPDATE stock_items si
+                    SET quantity = quantity + oi.quantity
+                    FROM order_items oi
+                    WHERE si.product_id = oi.product_id AND si.variant_id = oi.variant_id AND oi.order_id = %s
+                """, (order_id,))
+
                 cursor.execute("DELETE FROM order_items WHERE order_id = %s", (order_id,))
                 cursor.execute("DELETE FROM orders WHERE order_id = %s", (order_id,))
                 conn.commit()
                 cursor.close()
                 QMessageBox.information(self, "Успех", "Заказ удалён")
                 self.load_orders()
+                self.load_products() # Обновляем каталог после возврата остатков
             except psycopg.errors.ForeignKeyViolation:
                 conn.rollback()
                 QMessageBox.critical(self, "Ошибка", "Заказ нельзя удалить: в нём есть позиции")
@@ -1109,11 +1133,12 @@ class MainWindow(QMainWindow):
             orders = cursor.fetchall()
             self.orders_table.setRowCount(len(orders))
             for row, order in enumerate(orders):
-                date_item = QTableWidgetItem(str(order[1]))
+                # Формат даты ДД.ММ.ГГГГ
+                date_item = QTableWidgetItem(order[1].strftime('%d.%m.%Y'))
                 date_item.setData(Qt.ItemDataRole.UserRole, order[0])
                 self.orders_table.setItem(row, 0, date_item)
                 self.orders_table.setItem(row, 1, QTableWidgetItem(order[2] or "Неизвестно"))
-                self.orders_table.setItem(row, 2, QTableWidgetItem(str(order[3])))
+                self.orders_table.setItem(row, 2, QTableWidgetItem(f"{order[3]:.2f}"))
                 self.orders_table.setItem(row, 3, QTableWidgetItem(order[4] or "Новый"))
             cursor.close()
         except Exception as e:
@@ -1137,7 +1162,7 @@ class MainWindow(QMainWindow):
             self.status_label.hide(); self.status_combo.hide(); self.checkout_btn.hide()
         elif self.role_id == 2:
             self.admin_button.hide(); self.manager_button.show(); self.add_order_button.show(); self.order_button.hide()
-            self.orders_table.show(); self.edit_order_btn.hide(); self.delete_order_btn.hide()
+            self.orders_table.show(); self.edit_order_btn.hide(); self.delete_order_btn.show() # Менеджер теперь может удалять
             self.cart_table.hide(); self.total_label.hide(); self.qty_label.hide()
             self.qty_change_spin.hide(); self.change_qty_btn.hide(); self.remove_btn.hide()
             self.status_label.hide(); self.status_combo.hide(); self.checkout_btn.hide()
@@ -1167,8 +1192,8 @@ class MainWindow(QMainWindow):
         self.cart_table.insertRow(row)
         self.cart_table.setItem(row, 0, QTableWidgetItem(name))
         self.cart_table.setItem(row, 1, QTableWidgetItem(str(quantity)))
-        self.cart_table.setItem(row, 2, QTableWidgetItem(str(price)))
-        self.cart_table.setItem(row, 3, QTableWidgetItem(str(quantity * price)))
+        self.cart_table.setItem(row, 2, QTableWidgetItem(f"{price:.2f}"))
+        self.cart_table.setItem(row, 3, QTableWidgetItem(f"{quantity * price:.2f}"))
         identity = QTableWidgetItem(str(product_id))
         identity.setData(Qt.ItemDataRole.UserRole, variant_id)
         self.cart_table.setItem(row, 4, identity)
@@ -1182,7 +1207,7 @@ class MainWindow(QMainWindow):
             price = Decimal(self.cart_table.item(row, 2).text())
             self.cart_table.setItem(row, 1, QTableWidgetItem(str(new_quantity)))
             row_sum = new_quantity * price
-            self.cart_table.setItem(row, 3, QTableWidgetItem(str(row_sum)))
+            self.cart_table.setItem(row, 3, QTableWidgetItem(f"{row_sum:.2f}"))
             self.update_total()
 
     def remove_from_cart(self):
@@ -1199,7 +1224,7 @@ class MainWindow(QMainWindow):
         for row in range(self.cart_table.rowCount()):
             item = self.cart_table.item(row, 3)
             if item: total += Decimal(item.text())
-        self.total_label.setText(f"Итого: {total} ₽")
+        self.total_label.setText(f"Итого: {total:.2f} ₽")
 
     def confirm_order(self):
         if self.user_id is None:
