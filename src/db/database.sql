@@ -52,7 +52,8 @@ CREATE TABLE users (
 CREATE TABLE orders (
     order_id SERIAL PRIMARY KEY,
     order_date DATE DEFAULT CURRENT_DATE,
-    user_id INTEGER REFERENCES users(user_id)
+    user_id INTEGER REFERENCES users(user_id),
+    status VARCHAR(50) DEFAULT 'Новый'
 );
 
 CREATE TABLE order_items (
