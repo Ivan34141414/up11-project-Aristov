@@ -1058,7 +1058,7 @@ class MainWindow(QMainWindow):
                 # ВОЗВРАТ ОСТАТКОВ НА СКЛАД ПЕРЕД УДАЛЕНИЕМ ЗАКАЗА
                 cursor.execute("""
                     UPDATE stock_items si
-                    SET quantity = quantity + oi.quantity
+                    SET quantity = si.quantity + oi.quantity
                     FROM order_items oi
                     WHERE si.product_id = oi.product_id AND si.variant_id = oi.variant_id AND oi.order_id = %s
                 """, (order_id,))
