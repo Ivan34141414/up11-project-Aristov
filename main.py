@@ -20,8 +20,9 @@ logging.basicConfig(level=logging.ERROR, format='%(asctime)s - %(message)s')
 logging.getLogger("psycopg.pool").setLevel(logging.ERROR)
 
 def resource_path(relative):
-    path = os.path.abspath(relative)
-    return path
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative)
+    return os.path.join(os.path.abspath("."), relative)
 
 def load_product_pixmap(image_path, fallback="resources/picture.png"):
     pixmap = QPixmap(resource_path(image_path)) if image_path else QPixmap()
@@ -184,7 +185,7 @@ class AddOrderDialog(QDialog):
         self.product_combo.currentIndexChanged.connect(self.on_product_selected)
         layout.addWidget(self.product_combo)
 
-        layout.addWidget(QLabel("Размер (Вариант):"))
+        layout.addWidget(QLabel("Вариант:"))
         self.size_combo = QComboBox()
         self.size_combo.currentIndexChanged.connect(self.on_size_selected)
         layout.addWidget(self.size_combo)
@@ -853,7 +854,7 @@ class MainWindow(QMainWindow):
         self.user_id = user_id
         self.setWindowTitle("Мир аудиотехники — Каталог")
         self.resize(850, 650)
-        self.setWindowIcon(QIcon("resources/icon.ico"))
+        self.setWindowIcon(QIcon(resource_path("resources/icon.ico")))
         self.setup_ui()
         self.setup_role_interface()
         self.load_products()
@@ -865,7 +866,7 @@ class MainWindow(QMainWindow):
         header_widget.setStyleSheet("background-color: #D2F6E7; border-radius: 10px;")
         header_layout = QHBoxLayout(header_widget)
         logo = QLabel()
-        pixmap = QPixmap("resources/logo.png").scaledToWidth(150, Qt.SmoothTransformation)
+        pixmap = QPixmap(resource_path("resources/logo.png")).scaledToWidth(150, Qt.SmoothTransformation)
         logo.setPixmap(pixmap)
         logo.setScaledContents(False)
         logo.setStyleSheet("background-color: transparent;")
