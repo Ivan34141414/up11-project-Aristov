@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .vscode/
 *.db
+build/
+dist/
+*.spec
